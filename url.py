@@ -104,4 +104,5 @@ class URL:
             raise ValueError(f"unsupported content encoding: {encoding}")
 
         s.close()
+        resp.close()
         return body.decode("utf8")
