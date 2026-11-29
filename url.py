@@ -1,5 +1,24 @@
 import socket
 import ssl
+import gzip
+
+def read_chunked(resp):
+    body = bytearray()
+    while True:
+        line = resp.readline()
+        size = line.split(b";", 1)[0].strip()
+
+        if not size or any(c not in b"0123456789abcdefABCDEF" for c in size):
+            raise ValueError("invalid http chunk size")
+
+        size = int(size, 16)
+        if size == 0:
+            return bytes(body)
+
+        chunk = resp.read(size)
+        if len(chunk) != size or resp.read(2) != b"\r\n":
+            raise ValueError("incomplete http chunk")
+        body.extend(chunk)
 
 class URL:
     def __init__(self, url):
@@ -55,23 +74,34 @@ class URL:
         req += "Host: {}\r\n".format(self.host)
         req += "Connection: close\r\n"
         req += "User-Agent: aurora\r\n"
+        req += "Accept-Encoding: gzip\r\n"
         req += "\r\n"
         s.send(req.encode("utf8"))
 
-        resp = s.makefile("r", encoding="utf8", newline="\r\n")
-        statusline = resp.readline()
+        resp = s.makefile("rb")
+        statusline = resp.readline().decode("latin-1")
         version, status, explanation = statusline.split(" ", 2)
 
         resp_headers = {}
         while True:
             line = resp.readline()
-            if line == "\r\n": break
-            header, value = line.split(":", 1)
+            if line == b"\r\n": break
+            header, value = line.decode("latin-1").split(":", 1)
             resp_headers[header.casefold()] = value.strip()
 
-        assert "transfer-encoding" not in resp_headers
-        assert "content-encoding" not in resp_headers
+        transfer = resp_headers.get("transfer-encoding", "").lower()
+        if transfer == "chunked":
+            body = read_chunked(resp)
+        elif not transfer:
+            body = resp.read()
+        else:
+            raise ValueError(f"unsupported transfer encoding: {transfer}")
 
-        content = resp.read()
+        encoding = resp_headers.get("content-encoding", "identity").lower()
+        if encoding == "gzip":
+            body = gzip.decompress(body)
+        elif encoding != "identity":
+            raise ValueError(f"unsupported content encoding: {encoding}")
+
         s.close()
-        return content
+        return body.decode("utf8")
