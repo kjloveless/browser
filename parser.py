@@ -174,9 +174,10 @@ class HTMLParser:
                 in_tag = True
                 if text: self.add_text(text)
                 text = ""
-            elif c == ">":
+            elif c == ">" and in_tag:
                 in_tag = False
-                self.add_tag(text)
+                if text.strip():
+                    self.add_tag(text)
                 text = ""
             else:
                 text += c
