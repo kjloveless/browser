@@ -1,3 +1,4 @@
+import re
 import tkinter
 import tkinter.font
 
@@ -162,8 +163,11 @@ class BlockLayout:
     def paint(self):
         cmds = []
         bg_color = self.node.style.get("background-color", "transparent")
+        transparent_hex = re.fullmatch(
+            r"#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)", bg_color, re.IGNORECASE
+        )
 
-        if bg_color != "transparent":
+        if bg_color.lower() != "transparent" and not transparent_hex:
             x2, y2 = self.x + self.width, self.y + self.height
             rect = DrawRect(self.x, self.y, x2, y2, bg_color)
             cmds.append(rect)
