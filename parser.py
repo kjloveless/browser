@@ -1,3 +1,5 @@
+import re
+
 from layout import Text, Element
 from css import TagSelector, DescendantSelector
 
@@ -77,8 +79,18 @@ class CSSParser:
         while self.i < len(self.s) and self.s[self.i] != "}":
             try:
                 prop, val = self.pair()
-                pairs[prop.casefold()] = val
                 self.whitespace()
+
+                # a value is complete at a semicolon, closing brace, or end of input.
+                if self.i < len(self.s) and self.s[self.i] not in ";}":
+                    raise ValueError("unsupported css value")
+
+                if prop == "font-size":
+                    val = val.lower()
+                    if not re.fullmatch(r"(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:px|%)", val):
+                        raise ValueError("unsupported font size")
+                
+                pairs[prop] = val
                 self.literal(";")
                 self.whitespace()
             except Exception:
