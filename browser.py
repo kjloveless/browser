@@ -64,8 +64,8 @@ class Browser:
             cmd.execute(self.scroll, self.canvas)
 
     def load(self, url):
+        url, body = url.request_with_url()
         self.url = url
-        body = url.request()
         self.nodes = HTMLParser(body).parse()
         rules = DEFAULT_STYLE_SHEET.copy()
         links = [node.attributes["href"]

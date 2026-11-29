@@ -70,13 +70,34 @@ class URL:
         else:
             return URL(self.scheme + "://" + self.host + \
                     ":" + str(self.port) + url)
-
+    
     def request(self):
+        _, body = self.request_with_url()
+        return body
+
+    def request_with_url(self):
+        current = self
+        max_redirects = 10
+
+        for redirects in range(max_redirects + 1):
+            body, location = current._request_once()
+            if location is None:
+                return current, body
+
+            if redirects == max_redirects:
+                raise ValueError(f"too many redirects (limit {max_redirects}")
+
+            target = current.resolve(location)
+            if target.scheme not in ("http", "https"):
+                raise ValueError(f"unsupported redirect scheme: {target.scheme}")
+            current = target
+
+    def _request_once(self):
         if self.scheme == "file":
             file = open(self.host, "r")
             content = file.read()
             file.close()
-            return content
+            return content, None
 
         key = (self.scheme, self.host.lower(), self.port)
         connection = self.connections.pop(key, None)
@@ -126,6 +147,11 @@ class URL:
             }
             reusable = version == "HTTP/1.1" and "close" not in options
             transfer = resp_headers.get("transfer-encoding", "").lower()
+            location = resp_headers.get("location")
+            if status in ("301", "302", "303", "307", "308") and location:
+                resp.close()
+                s.close()
+                return None, location
 
             if status in ("204", "304"):
                 body = b""
@@ -160,4 +186,4 @@ class URL:
 
         s.close()
         resp.close()
-        return body.decode("utf8")
+        return body.decode("utf8"), None
