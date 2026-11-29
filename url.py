@@ -13,6 +13,12 @@ def read_chunked(resp):
 
         size = int(size, 16)
         if size == 0:
+            while True:
+                trailer = resp.readline()
+                if trailer == b"\r\n":
+                    return bytes(body)
+                if not trailer:
+                    raise EOFError("connection closed during chunk trailers")
             return bytes(body)
 
         chunk = resp.read(size)
