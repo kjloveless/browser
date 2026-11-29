@@ -147,11 +147,6 @@ class URL:
             }
             reusable = version == "HTTP/1.1" and "close" not in options
             transfer = resp_headers.get("transfer-encoding", "").lower()
-            location = resp_headers.get("location")
-            if status in ("301", "302", "303", "307", "308") and location:
-                resp.close()
-                s.close()
-                return None, location
 
             if status in ("204", "304"):
                 body = b""
@@ -178,12 +173,14 @@ class URL:
                 resp.close()
                 s.close()
 
+        location = resp_headers.get("location")
+        if status in ("301", "302", "303", "307", "308") and location:
+            return None, location
+        
         encoding = resp_headers.get("content-encoding", "identity").lower()
         if encoding == "gzip":
             body = gzip.decompress(body)
         elif encoding != "identity":
             raise ValueError(f"unsupported content encoding: {encoding}")
 
-        s.close()
-        resp.close()
         return body.decode("utf8"), None
