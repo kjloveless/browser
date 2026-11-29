@@ -19,7 +19,6 @@ def read_chunked(resp):
                     return bytes(body)
                 if not trailer:
                     raise EOFError("connection closed during chunk trailers")
-            return bytes(body)
 
         chunk = resp.read(size)
         if len(chunk) != size or resp.read(2) != b"\r\n":
@@ -27,6 +26,19 @@ def read_chunked(resp):
         body.extend(chunk)
 
 class URL:
+    connections = {}
+
+    def open_connection(self):
+        s = socket.create_connection((self.host, self.port))
+        try:
+            if self.scheme == "https":
+                ctx = ssl.create_default_context()
+                s = ctx.wrap_socket(s, server_hostname=self.host)
+            return s, s.makefile("rb")
+        except Exception:
+            s.close()
+            raise
+
     def __init__(self, url):
         self.scheme, url = url.split("://", 1)
         assert self.scheme in ["http", "https", "file"]
@@ -66,42 +78,79 @@ class URL:
             file.close()
             return content
 
-        s = socket.socket(
-            family=socket.AF_INET,
-            type=socket.SOCK_STREAM,
-            proto=socket.IPPROTO_TCP,
-        )
-        s.connect((self.host, self.port))
+        key = (self.scheme, self.host.lower(), self.port)
+        connection = self.connections.pop(key, None)
 
-        if self.scheme == "https":
-            ctx = ssl.create_default_context()
-            s = ctx.wrap_socket(s, server_hostname=self.host)
-        req = "GET {} HTTP/1.1\r\n".format(self.path)
-        req += "Host: {}\r\n".format(self.host)
-        req += "Connection: close\r\n"
-        req += "User-Agent: aurora\r\n"
-        req += "Accept-Encoding: gzip\r\n"
-        req += "\r\n"
-        s.send(req.encode("utf8"))
-
-        resp = s.makefile("rb")
-        statusline = resp.readline().decode("latin-1")
-        version, status, explanation = statusline.split(" ", 2)
-
-        resp_headers = {}
+        default_port = 443 if self.scheme == "https" else 80
+        host = self.host if self.port == default_port else f"{self.host}:{self.port}"
+        req = (
+            f"GET {self.path} HTTP/1.1\r\n"
+            f"Host: {host}\r\n"
+            "Connection: keep-alive\r\n"
+            "User-Agent: aurora/0.0.1\r\n"
+            "Accept-Encoding: gzip\r\n"
+            "\r\n"
+        ).encode("utf8")
+        
         while True:
-            line = resp.readline()
-            if line == b"\r\n": break
-            header, value = line.decode("latin-1").split(":", 1)
-            resp_headers[header.casefold()] = value.strip()
+            reused = connection is not None
+            s, resp = connection if reused else self.open_connection()
+            try:
+                s.sendall(req)
+                statusline = resp.readline()
+                if not statusline:
+                    raise EOFError("connection closed before http status")
+                break
+            except (OSError, EOFError):
+                resp.close()
+                s.close()
+                if not reused:
+                    raise
+                connection = None
 
-        transfer = resp_headers.get("transfer-encoding", "").lower()
-        if transfer == "chunked":
-            body = read_chunked(resp)
-        elif not transfer:
-            body = resp.read()
-        else:
-            raise ValueError(f"unsupported transfer encoding: {transfer}")
+        keep_alive = False
+        try:
+            version, status, *_ = statusline.decode("latin-1").split()
+            resp_headers = {}
+            while True:
+                line = resp.readline()
+                if line == b"\r\n": break
+                if not line: raise EOFError("connection closed during http headers")
+
+                header, value = line.decode("latin-1").split(":", 1)
+                resp_headers[header.casefold()] = value.strip()
+
+            options = {
+                    token.strip().lower()
+                    for token in resp_headers.get("connection", "").split(",")
+            }
+            reusable = version == "HTTP/1.1" and "close" not in options
+            transfer = resp_headers.get("transfer-encoding", "").lower()
+
+            if status in ("204", "304"):
+                body = b""
+            elif transfer == "chunked":
+                body = read_chunked(resp)
+            elif transfer:
+                raise ValueError(f"unsupported transfer encoding: {transfer}")
+            elif "content-length" in resp_headers:
+                length = resp_headers["content-length"]
+                if not length.isascii() or not length.isdecimal():
+                    raise ValueError(f"invalid content length: {length}")
+                size = int(length)
+                body = resp.read(size)
+                if len(body) != size:
+                    raise EOFError("connection closed before the full body arrived")
+            else:
+                body = resp.read()
+                reusable = False
+            keep_alive = reusable
+        finally:
+            if keep_alive:
+                self.connections[key] = (s, resp)
+            else:
+                resp.close()
+                s.close()
 
         encoding = resp_headers.get("content-encoding", "identity").lower()
         if encoding == "gzip":
