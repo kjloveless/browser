@@ -72,35 +72,62 @@ def style(node, rules):
     for child in node.children:
         style(child, rules)
 
+class Rect:
+    def __init__(self, left, top, right, bottom):
+        self.left = left
+        self.top = top
+        self.right = right
+        self.bottom = bottom
+
+class DrawOutline:
+    def __init__(self, rect, color, thickness):
+        self.rect = rect
+        self.color = color
+        self.thickness = thickness
+
+    def execute(self, scroll, canvas):
+        canvas.create_rectangle(
+                self.rect.left, self.rect.top - scroll,
+                self.rect.right, self.rect.bottom - scroll,
+                width=self.thickness,
+                outline=self.color)
+
+class DrawLine:
+    def __init__(self, x1, y1, x2, y2, color, thickness):
+        self.rect = Rect(x1, y1, x2, y2)
+        self.color = color
+        self.thickness = thickness
+
+    def execute(self, scroll, canvas):
+        canvas.create_line(
+                self.rect.left, self.rect.top - scroll,
+                self.rect.right, self.rect.bottom - scroll,
+                fill=self.color, width=self.thickness)
+
 class DrawText:
-    def __init__(self, x1, y1, text, font, color):
-        self.top = y1
-        self.left = x1
+    def __init__(self, rect, text, font, color):
+        self.rect = rect
         self.text = text
         self.font = font
         self.color = color
-        self.bottom = y1 + font.metrics("linespace")
 
     def execute(self, scroll, canvas):
         canvas.create_text(
-            self.left, self.top - scroll,
+            self.rect.left, self.rect.top - scroll,
             text=self.text,
             font=self.font,
             anchor='nw',
             fill=self.color)
 
 class DrawRect:
-    def __init__(self, x1, y1, x2, y2, color):
-        self.top = y1
-        self.left = x1
-        self.bottom = y2
-        self.right = x2
+    def __init__(self, rect, color):
+        self.rect = rect
         self.color = color
 
     def execute(self, scroll, canvas):
         canvas.create_rectangle(
-            self.left, self.top - scroll,
-            self.right, self.bottom - scroll,
+            self.rect.left, self.rect.top - scroll,
+            self.rect.right, self.rect.bottom - scroll,
             width=0,
             fill=self.color)
 
@@ -141,6 +168,10 @@ class BlockLayout:
         self.width = None
         self.height = None
 
+    def self_rect(self):
+        return Rect(self.x, self.y, 
+                    self.x + self.width, self.y + self.height)
+
     def layout_intermediate(self):
         previous = None
         for child in self.node.children:
@@ -168,8 +199,7 @@ class BlockLayout:
         )
 
         if bg_color.lower() != "transparent" and not transparent_hex:
-            x2, y2 = self.x + self.width, self.y + self.height
-            rect = DrawRect(self.x, self.y, x2, y2, bg_color)
+            rect = DrawRect(self.self_rect(), bg_color)
             cmds.append(rect)
 
         return cmds
@@ -311,7 +341,7 @@ class TextLayout:
 
     def paint(self):
         color = self.node.style["color"]
-        return [DrawText(self.x, self.y, self.word, self.font, color)]
+        return [DrawText(Rect(self.x, self.y, self.x + self.width, self.y + self.height), self.word, self.font, color)]
 
 class DocumentLayout:
     def __init__(self, node):
