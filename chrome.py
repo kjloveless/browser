@@ -25,6 +25,9 @@ class Chrome:
 
     def paint(self):
         cmds = []
+        cmds.append(DrawRect(
+            Rect(0, 0, WIDTH, self.bottom),
+            "white"))
         cmds.append(DrawOutline(self.newtab_rect, "black", 1))
         cmds.append(DrawText(self.newtab_rect,
             "+", self.font, "black"))
@@ -49,9 +52,6 @@ class Chrome:
                     bounds.right, bounds.bottom, WIDTH, bounds.bottom,
                     "black", 1))
 
-        cmds.append(DrawRect(
-            Rect(0, 0, WIDTH, self.bottom),
-            "white"))
         cmds.append(DrawLine(
             0, self.bottom, WIDTH,
             self.bottom, "black", 1))
