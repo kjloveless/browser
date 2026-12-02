@@ -65,6 +65,7 @@ class Tab:
         self.scroll = 0
         self.url = None
         self.tab_height = tab_height
+        self.history = []
 
     def click(self, x, y):
         y += self.scroll
@@ -96,7 +97,14 @@ class Tab:
             if cmd.rect.bottom < self.scroll: continue
             cmd.execute(self.scroll - offset, canvas)
 
+    def go_back(self):
+        if len(self.history) > 1:
+            self.history.pop()
+            back = self.history.pop()
+            self.load(back)
+
     def load(self, url):
+        self.history.append(url)
         url, body = url.request_with_url()
         self.url = url
         self.nodes = HTMLParser(body).parse()
