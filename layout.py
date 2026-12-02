@@ -282,6 +282,7 @@ class BlockLayout:
         previous_word = line.children[-1] if line.children else None
         text = TextLayout(node, word, line, previous_word)
         line.children.append(text)
+        self.cursor_x += w + font.measure(" ")
 
 class LineLayout:
     def __init__(self, node, parent, previous):
