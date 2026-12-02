@@ -1,4 +1,5 @@
 from layout import WIDTH, DrawRect, DrawText, get_font, DrawOutline, Rect, DrawLine
+from url import URL
 
 class Chrome:
     def __init__(self, browser):
@@ -16,6 +17,15 @@ class Chrome:
                 self.padding + self.font_height)
         self.bottom = self.tabbar_bottom
 
+    def click(self, x, y):
+        if self.newtab_rect.contains_point(x, y):
+            self.browser.new_tab(URL("file://suspense.txt"))
+        else:
+            for i, tab in enumerate(self.browser.tabs):
+                if self.tab_rect(i).contains_point(x, y):
+                    self.browser.active_tab = tab
+                    break
+
     def tab_rect(self, i):
         tabs_start = self.newtab_rect.right + self.padding
         tabs_width = self.font.measure("Tab {}".format(i)) + 2*self.padding
@@ -29,7 +39,10 @@ class Chrome:
             Rect(0, 0, WIDTH, self.bottom),
             "white"))
         cmds.append(DrawOutline(self.newtab_rect, "black", 1))
-        cmds.append(DrawText(self.newtab_rect,
+        cmds.append(DrawText(Rect(self.newtab_rect.left + self.padding,
+                                  self.newtab_rect.top, 
+                                  self.newtab_rect.right, 
+                                  self.newtab_rect.bottom),
             "+", self.font, "black"))
 
         for i, tab in enumerate(self.browser.tabs):
@@ -41,7 +54,10 @@ class Chrome:
                 bounds.right, 0, bounds.right, bounds.bottom,
                 "black", 1))
             cmds.append(DrawText(
-                self.tab_rect(i),
+                Rect(bounds.left + self.padding,
+                     bounds.top + self.padding,
+                     bounds.right,
+                     bounds.bottom),
                 "Tab {}".format(i), self.font, "black"))
 
             if tab == self.browser.active_tab:
@@ -51,9 +67,5 @@ class Chrome:
                 cmds.append(DrawLine(
                     bounds.right, bounds.bottom, WIDTH, bounds.bottom,
                     "black", 1))
-
-        cmds.append(DrawLine(
-            0, self.bottom, WIDTH,
-            self.bottom, "black", 1))
 
         return cmds

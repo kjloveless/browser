@@ -79,6 +79,10 @@ class Rect:
         self.right = right
         self.bottom = bottom
 
+    def contains_point(self, x, y):
+        return x >= self.left and x < self.right \
+            and y >= self.top and y < self.bottom
+
 class DrawOutline:
     def __init__(self, rect, color, thickness):
         self.rect = rect
