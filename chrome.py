@@ -9,6 +9,8 @@ class Chrome:
         self.padding = 5
         self.tabbar_top = 0
         self.tabbar_bottom = self.font_height + 2*self.padding
+        self.focus = None
+        self.address_bar = ""
 
         plus_width = self.font.measure("+") + 2*self.padding
         self.newtab_rect = Rect(
@@ -35,10 +37,14 @@ class Chrome:
             self.urlbar_bottom - self.padding)
 
     def click(self, x, y):
+        self.focus = None
         if self.newtab_rect.contains_point(x, y):
             self.browser.new_tab(URL("file://suspense.txt"))
         elif self.back_rect.contains_point(x, y):
             self.browser.active_tab.go_back()
+        elif self.address_rect.contains_point(x, y):
+            self.focus = "address bar"
+            self.address_bar = ""
         else:
             for i, tab in enumerate(self.browser.tabs):
                 if self.tab_rect(i).contains_point(x, y):
@@ -103,5 +109,29 @@ class Chrome:
             self.address_rect.right,
             self.address_rect.bottom),
             url, self.font, "black"))
+
+
+        if self.focus == "address bar":
+            cmds.append(DrawText(Rect(
+                self.address_rect.left + self.padding,
+                self.address_rect.top,
+                self.address_rect.right,
+                self.address_rect.bottom),
+                self.address_bar, self.font, "black"))
+            w = self.font.measure(self.address_bar)
+            cmds.append(DrawLine(
+                self.address_rect.left + self.padding + w,
+                self.address_rect.top,
+                self.address_rect.left + self.padding + w,
+                self.address_rect.bottom,
+                "red", 1))
+        else:
+            url = str(self.browser.active_tab.url)
+            cmds.append(DrawText(Rect(
+                self.address_rect.left + self.padding,
+                self.address_rect.top,
+                self.address_rect.right,
+                self.address_rect.bottom),
+                url, self.font, "black"))
 
         return cmds
