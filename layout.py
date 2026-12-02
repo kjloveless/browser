@@ -242,19 +242,9 @@ class BlockLayout:
                 self.word(tree, word)
         else:
             if tree.tag == "br":
-                self.flush()
+                self.new_line()
             for child in tree.children:
                 self.recurse(child)
-
-    def flush(self):
-        if not self.line: return
-
-        metrics = max([font.metrics() for x, word, font, color in self.line])
-        baseline = self.cursor_y + 1.25 * metrics["ascent"]
-
-        self.cursor_y = baseline + 1.25 * metrics["descent"]
-        self.cursor_x = 0
-        self.line = []
 
     def new_line(self):
         self.cursor_x = 0
