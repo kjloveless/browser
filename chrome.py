@@ -36,6 +36,15 @@ class Chrome:
             WIDTH - self.padding,
             self.urlbar_bottom - self.padding)
 
+    def keypress(self, char):
+        if self.focus == "address bar":
+            self.address_bar += char
+
+    def enter(self):
+        if self.focus == "address bar":
+            self.browser.active_tab.load(URL(self.address_bar))
+            self.focus = None
+
     def click(self, x, y):
         self.focus = None
         if self.newtab_rect.contains_point(x, y):
@@ -102,14 +111,6 @@ class Chrome:
             "<-", self.font, "black"))
 
         cmds.append(DrawOutline(self.address_rect, "black", 1))
-        url = str(self.browser.active_tab.url)
-        cmds.append(DrawText(Rect(
-            self.address_rect.left + self.padding,
-            self.address_rect.top,
-            self.address_rect.right,
-            self.address_rect.bottom),
-            url, self.font, "black"))
-
 
         if self.focus == "address bar":
             cmds.append(DrawText(Rect(
