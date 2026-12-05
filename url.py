@@ -57,6 +57,9 @@ class URL:
             self.port = int(port)
 
     def __str__(self):
+        if self.scheme == "file":
+            return "file://" + self.host
+        
         port_part = ":" + str(self.port)
         if self.scheme == "https" and self.port == 443:
             port_part = ""
