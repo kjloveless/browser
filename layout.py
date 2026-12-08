@@ -3,6 +3,7 @@ import tkinter
 import tkinter.font
 
 WIDTH, HEIGHT = 800, 600
+INPUT_WIDTH_PX = 200
 HSTEP, VSTEP = 13, 18
 FONTS = {}
 
@@ -28,7 +29,8 @@ def print_tree(node, indent=0):
         print_tree(child, indent + 2)
 
 def paint_tree(layout_object, display_list):
-    display_list.extend(layout_object.paint())
+    if layout_object.should_paint():
+        display_list.extend(layout_object.paint())
 
     for child in layout_object.children:
         paint_tree(child, display_list)
@@ -190,11 +192,17 @@ class BlockLayout:
                 child.tag in BLOCK_ELEMENTS
                 for child in self.node.children]):
             return "block"
+        elif self.node.children or self.node.tag == "input":
+            return "inline"
         elif self.node.children:
             return "inline"
         else:
             return "block"
     
+    def should_paint(self):
+        return isinstance(self.node, Text) or \
+            (self.node.tag != "input" and self.node.tag != "button)
+
     def paint(self):
         cmds = []
         bg_color = self.node.style.get("background-color", "transparent")
@@ -236,6 +244,23 @@ class BlockLayout:
 
         self.height = sum([child.height for child in self.children])
 
+    def input(self, node):
+        w = INPUT_WIDTH_PX
+        if self.cursor_x + w > self.width:
+            self.new_line()
+        line = self.children[-1]
+        previous_word = line.children[-1] if line.children else None
+        input = InputLayout(node, line, previous_word)
+        line.children.append(input)
+
+        weight = node.style["font-weight"]
+        style = node.style["font-style"]
+        if style == "normal" : style = "roman"
+        size = int(float(node.style["font-size"][:-2]) * .75)
+        font = get_font(size, weight, style)
+
+        self.cursor_x += w + font.measure(" ")
+
     def recurse(self, tree):
         if isinstance(tree, Text):
             for word in tree.text.split():
@@ -243,6 +268,8 @@ class BlockLayout:
         else:
             if tree.tag == "br":
                 self.new_line()
+            elif tree.tag == "input" or tree.tag == "button":
+                self.input(node)
             for child in tree.children:
                 self.recurse(child)
 
@@ -308,6 +335,53 @@ class LineLayout:
 
     def paint(self):
         return []
+
+class InputLayout:
+    def __init__(self, node, parent, previous):
+        self.node = node
+        self.children = []
+        self.parent = parent
+        self.previous = previous
+
+    def layout(self):
+        weight = self.node.style["font-weight"]
+        style = self.node.style["font-style"]
+        if style == "normal": style = "roman"
+        size = int(float(self.node.style["font-size"][:-2]) * .75)
+        self.font = get_font(size, weight, style)
+
+        self.width = INPUT_WIDTH_PX
+
+        if self.previous:
+            space = self.previous.font.measure(" ")
+            self.x = self.previous.x + space + self.previous.width
+        else:
+            self.x = self.parent.x
+
+        self.height = self.font.metrics("linespace")
+
+    def paint(self):
+        cmds = []
+        bgcolor = self.node.style.get("background-color", "transparent")
+
+        if bgcolor != "transparent":
+            rect = DrawRect(self.self_rect(), bgcolor)
+            cmds.append(rect)
+
+        if self.node.tag == "input":
+            text = self.node.attributes.get("value", "")
+        elif self.node.tag == "button":
+            if len(self.node.children) == 1 and \
+                    isinstance(self.node.children[0], Text):
+                        text = self.node.children[0].text
+            else:
+                print("ignoring html contents inside button")
+                text = ""
+
+        color = self.node.style["color"]
+        cmds.append(
+                DrawRect(self.x, self.y, text, self.font, color))
+        return cmds
 
 class TextLayout:
     def __init__(self, node, word, parent, previous):
